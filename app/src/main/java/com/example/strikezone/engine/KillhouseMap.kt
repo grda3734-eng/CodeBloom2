@@ -75,11 +75,14 @@ internal fun buildKillhouseMap(): MapBuildResult {
     b.addDetailedBarrel(-14.2f, 0f, -3.5f, MatTag.BARREL_RED)
     b.addDetailedBarrel(13.5f, 0f, 4.5f, MatTag.BARREL_HAZARD)
     b.addDetailedBarrel(14.2f, 0f, 3.5f, MatTag.BARREL_RED)
+    b.addDetailedCrate(-16.5f, 0f, -16.8f, 1.25f, 1.15f, 1.25f)
+    b.addDetailedCrate(16.5f, 0f, 16.8f, 1.25f, 1.15f, 1.25f)
 
     return MapBuildResult(
         mapId = MapId.KILLHOUSE,
         boxes = b.boxes,
         cylinders = b.cylinders,
+        props = b.props,
         colliders = b.colliders,
         blueSpawns = listOf(Vec3(-32f, 0f, -6f), Vec3(-32f, 0f, 6f), Vec3(-29f, 0f, -19f), Vec3(-29f, 0f, 19f)),
         redSpawns = listOf(Vec3(32f, 0f, 6f), Vec3(32f, 0f, -6f), Vec3(29f, 0f, 19f), Vec3(29f, 0f, -19f)),

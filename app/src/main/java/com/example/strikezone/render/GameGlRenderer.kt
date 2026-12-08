@@ -29,6 +29,7 @@ class GameGlRenderer(private val appContext: Context) : GLSurfaceView.Renderer {
         MeleeId.KATANA to GlbWeaponModel(),
         MeleeId.KNIFE to GlbWeaponModel()
     )
+    private val mapProps = MapPropStore()
 
     private lateinit var skyProg: SkyProgram
     private lateinit var shadowProg: ShadowProgram
@@ -108,6 +109,7 @@ class GameGlRenderer(private val appContext: Context) : GLSurfaceView.Renderer {
                 useNodeHierarchy = true
             )
         )
+        mapProps.loadAll(appContext, tex)
         skyProg = SkyProgram()
         shadowProg = ShadowProgram()
         pbrProg = PbrProgram()
@@ -229,6 +231,9 @@ class GameGlRenderer(private val appContext: Context) : GLSurfaceView.Renderer {
             for (b in mapBatches) {
                 if (!b.transparent) b.geometry.draw()
             }
+            if (curMap != null) {
+                mapProps.drawMapProps(curMap, pbrProg, shadowProg, dc, shadowPass = true)
+            }
             if (phase != GamePhase.LOBBY) {
                 synchronized(GameEngine.simLock) {
                     WorldEntitiesRenderer.drawBotsAndCratesPbr(
@@ -306,6 +311,10 @@ class GameGlRenderer(private val appContext: Context) : GLSurfaceView.Renderer {
                 bumpScale = props.bumpScale
             )
             b.geometry.draw()
+        }
+
+        if (curMap != null) {
+            mapProps.drawMapProps(curMap, pbrProg, null, dc, shadowPass = false)
         }
 
         if (phase != GamePhase.LOBBY) {
@@ -410,6 +419,7 @@ class GameGlRenderer(private val appContext: Context) : GLSurfaceView.Renderer {
         tex.dispose()
         glbWeapons.values.forEach { it.dispose() }
         glbMelees.values.forEach { it.dispose() }
+        mapProps.dispose()
         if (::skyProg.isInitialized) skyProg.dispose()
         if (::shadowProg.isInitialized) shadowProg.dispose()
         if (::pbrProg.isInitialized) pbrProg.dispose()

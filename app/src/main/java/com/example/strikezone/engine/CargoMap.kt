@@ -14,8 +14,9 @@ internal fun buildCargoMap(): MapBuildResult {
 
     b.addBox(46f, 5.4f, 13f, 0f, -0.4f, -36.5f, MatTag.STEEL, false)
     b.addBox(47f, 0.45f, 13.4f, 0f, 4.95f, -36.5f, MatTag.STRIPE_GOLD, false)
-    b.addBox(12f, 8.2f, 8f, -14f, 5.0f, -36.5f, MatTag.CONTAINER_BLUE, false)
-    b.addBox(10f, 4.0f, 6f, 12f, 5.0f, -36.5f, MatTag.CONTAINER_RED, false)
+    b.addCargoContainer(-14f, 5.0f, -36.5f, 'x', MapPropKind.CONTAINER_BLUE, collide = false, length = 12f, height = 4.1f, width = 8f)
+    b.addCargoContainer(-14f, 9.1f, -36.5f, 'x', MapPropKind.CONTAINER_GREEN, collide = false, length = 12f, height = 4.1f, width = 8f)
+    b.addCargoContainer(12f, 5.0f, -36.5f, 'x', MapPropKind.CONTAINER_RED, collide = false, length = 10f, height = 4.0f, width = 6f)
     b.addBox(1.5f, 16f, 1.5f, -18f, 0f, -28.5f, MatTag.CONTAINER_YELLOW, false)
     b.addBox(1.5f, 16f, 1.5f, 18f, 0f, -28.5f, MatTag.CONTAINER_YELLOW, false)
     b.addBox(42f, 1.8f, 2.2f, 0f, 15.2f, -28.5f, MatTag.CONTAINER_YELLOW, false)
@@ -53,12 +54,12 @@ internal fun buildCargoMap(): MapBuildResult {
     addWalkThroughContainer(0f, 0f, -14.5f, 8.2f, 'z', MatTag.CONTAINER_GREEN)
     addWalkThroughContainer(0f, 0f, 14.5f, 8.2f, 'z', MatTag.CONTAINER_YELLOW)
 
-    b.addBox(3.1f, 3.05f, 8.6f, -24f, 0f, 10f, MatTag.CONTAINER_YELLOW)
-    b.addBox(3.1f, 3.05f, 8.6f, -24f, 3.05f, 10f, MatTag.CONTAINER_GREEN)
-    b.addBox(3.1f, 3.05f, 8.6f, 24f, 0f, -10f, MatTag.CONTAINER_RED)
-    b.addBox(3.1f, 3.05f, 8.6f, 24f, 3.05f, -10f, MatTag.CONTAINER_YELLOW)
-    b.addBox(8.6f, 3.05f, 3.1f, -18f, 0f, -16f, MatTag.CONTAINER_BLUE)
-    b.addBox(8.6f, 3.05f, 3.1f, 18f, 0f, 16f, MatTag.CONTAINER_GREEN)
+    b.addCargoContainer(-24f, 0f, 10f, 'z', MapPropKind.CONTAINER_RED)
+    b.addCargoContainer(-24f, 3.05f, 10f, 'z', MapPropKind.CONTAINER_GREEN)
+    b.addCargoContainer(24f, 0f, -10f, 'z', MapPropKind.CONTAINER_BLUE)
+    b.addCargoContainer(24f, 3.05f, -10f, 'z', MapPropKind.CONTAINER_RED)
+    b.addCargoContainer(-18f, 0f, -16f, 'x', MapPropKind.CONTAINER_BLUE)
+    b.addCargoContainer(18f, 0f, 16f, 'x', MapPropKind.CONTAINER_GREEN)
 
     b.addBox(11.0f, 0.26f, 8.4f, 0f, 2.8f, 0f, MatTag.TREADPLATE)
     b.addRamp(5.0f, 3.06f, 2.8f, -8.0f, 0f, 0f, 'x', 1, MatTag.TREADPLATE, MatTag.HAZARD)
@@ -111,6 +112,7 @@ internal fun buildCargoMap(): MapBuildResult {
         mapId = MapId.CARGO,
         boxes = b.boxes,
         cylinders = b.cylinders,
+        props = b.props,
         colliders = b.colliders,
         blueSpawns = listOf(Vec3(-36f, 0f, 16f), Vec3(-36f, 0f, 0f), Vec3(-35f, 0f, -19f), Vec3(-30f, 0f, 19f)),
         redSpawns = listOf(Vec3(36f, 0f, -14f), Vec3(36f, 0f, 0f), Vec3(35f, 0f, 19f), Vec3(34.5f, 0f, -10.5f)),

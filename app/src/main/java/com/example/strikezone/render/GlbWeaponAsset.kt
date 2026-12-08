@@ -16,6 +16,7 @@ import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sqrt
 
 data class GlbNormalizeSpec(
@@ -27,16 +28,24 @@ data class GlbNormalizeSpec(
     val preRotXDeg: Float = 0f,
     val preRotYDeg: Float = 180f,
     val preRotZDeg: Float = 0f,
-    val useNodeHierarchy: Boolean = false
+    val useNodeHierarchy: Boolean = false,
+    val maxTexDim: Int = 0
 )
 
 data class GlbMaterialBatch(
+    val matIndex: Int,
     val group: PartAttachGroup,
     val geometry: GlGeometry,
     val albedoTexId: Int,
     val pbrTexId: Int,
     val avgMetalness: Float,
-    val avgRoughness: Float
+    val avgRoughness: Float,
+    val baseColorR: Float = 1f,
+    val baseColorG: Float = 1f,
+    val baseColorB: Float = 1f,
+    val emissiveR: Float = 0f,
+    val emissiveG: Float = 0f,
+    val emissiveB: Float = 0f
 )
 
 class GlbWeaponModel {
@@ -47,12 +56,14 @@ class GlbWeaponModel {
 
     fun loadFromAssets(
         context: Context,
-        spec: GlbNormalizeSpec
+        spec: GlbNormalizeSpec,
+        fallbackWhiteTexId: Int = 0,
+        fallbackPbrTexId: Int = 0
     ): Boolean {
         if (isLoaded) return true
         return try {
             val bytes = context.assets.open(spec.assetName).use { it.readBytes() }
-            parseGlb(bytes, spec)
+            parseGlb(bytes, spec, fallbackWhiteTexId, fallbackPbrTexId)
             isLoaded = batches.isNotEmpty()
             isLoaded
         } catch (t: Throwable) {
@@ -77,7 +88,25 @@ class GlbWeaponModel {
         )
     }
 
-    private fun parseGlb(glb: ByteArray, spec: GlbNormalizeSpec) {
+    private data class GlbSurfaceMaterial(
+        val albedoTexId: Int,
+        val pbrTexId: Int,
+        val metalness: Float,
+        val roughness: Float,
+        val baseR: Float = 1f,
+        val baseG: Float = 1f,
+        val baseB: Float = 1f,
+        val emissiveR: Float = 0f,
+        val emissiveG: Float = 0f,
+        val emissiveB: Float = 0f
+    )
+
+    private fun parseGlb(
+        glb: ByteArray,
+        spec: GlbNormalizeSpec,
+        fallbackWhiteTexId: Int,
+        fallbackPbrTexId: Int
+    ) {
         if (glb.size < 20) return
         val buf = ByteBuffer.wrap(glb).order(ByteOrder.LITTLE_ENDIAN)
         val magic = buf.getInt(0)
@@ -115,7 +144,7 @@ class GlbWeaponModel {
         val skinsArr = root.optJSONArray("skins")
 
         val matCount = materialsArr?.length() ?: 1
-        val texDimCap = if (matCount > 3) 512 else 1024
+        val texDimCap = if (spec.maxTexDim > 0) spec.maxTexDim else if (matCount > 3) 512 else 1024
 
         fun decodeImageFromView(imageIdx: Int): Bitmap? {
             if (imagesArr == null || imageIdx < 0 || imageIdx >= imagesArr.length()) return null
@@ -145,9 +174,10 @@ class GlbWeaponModel {
             return texturesArr.getJSONObject(texIdx).optInt("source", -1)
         }
 
-        val matSurfaces = ArrayList<Triple<Int, Int, Pair<Float, Float>>>(matCount)
+        val matSurfaces = ArrayList<GlbSurfaceMaterial>(matCount)
         for (mIdx in 0 until matCount) {
             val matObj = materialsArr?.optJSONObject(mIdx)
+            val matName = matObj?.optString("name", "") ?: ""
             val pbrMr = matObj?.optJSONObject("pbrMetallicRoughness")
             val baseTexIdx = pbrMr?.optJSONObject("baseColorTexture")?.optInt("index", -1) ?: -1
             val mrTexIdx = pbrMr?.optJSONObject("metallicRoughnessTexture")?.optInt("index", -1) ?: -1
@@ -156,10 +186,45 @@ class GlbWeaponModel {
             val mrBmp = decodeImageFromView(resolveTextureImageIdx(mrTexIdx))
 
             if (albedoBmp != null) {
-                matSurfaces.add(uploadGlbMaterialTextures(albedoBmp, mrBmp))
+                val uploaded = uploadGlbMaterialTextures(albedoBmp, mrBmp)
+                matSurfaces.add(
+                    GlbSurfaceMaterial(
+                        albedoTexId = uploaded.first,
+                        pbrTexId = uploaded.second,
+                        metalness = uploaded.third.first,
+                        roughness = uploaded.third.second
+                    )
+                )
+            } else if (fallbackWhiteTexId != 0 && fallbackPbrTexId != 0) {
+                mrBmp?.recycle()
+                val bcArr = pbrMr?.optJSONArray("baseColorFactor")
+                var cr = if (bcArr != null && bcArr.length() >= 3) bcArr.getDouble(0).toFloat().coerceIn(0f, 1f).pow(1f / 2.2f) else 0.94f
+                var cg = if (bcArr != null && bcArr.length() >= 3) bcArr.getDouble(1).toFloat().coerceIn(0f, 1f).pow(1f / 2.2f) else 0.94f
+                var cb = if (bcArr != null && bcArr.length() >= 3) bcArr.getDouble(2).toFloat().coerceIn(0f, 1f).pow(1f / 2.2f) else 0.94f
+                if (matName.contains("glass", ignoreCase = true) && cr < 0.05f && cg < 0.05f && cb < 0.05f) {
+                    cr = 0.07f; cg = 0.10f; cb = 0.13f
+                }
+                val metFactor = pbrMr?.optDouble("metallicFactor", if (matName.contains("metal", ignoreCase = true)) 0.8 else 0.12)?.toFloat() ?: 0.12f
+                val roughFactor = pbrMr?.optDouble("roughnessFactor", 0.5)?.toFloat() ?: 0.5f
+                var er = 0f; var eg = 0f; var eb = 0f
+                if (matName.contains("red_light", ignoreCase = true)) {
+                    er = 0.28f; eg = 0.02f; eb = 0.02f
+                } else if (matName.contains("light", ignoreCase = true)) {
+                    er = 0.28f; eg = 0.26f; eb = 0.20f
+                }
+                matSurfaces.add(
+                    GlbSurfaceMaterial(
+                        albedoTexId = fallbackWhiteTexId,
+                        pbrTexId = fallbackPbrTexId,
+                        metalness = metFactor.coerceIn(0f, 1f),
+                        roughness = roughFactor.coerceIn(0.06f, 0.95f),
+                        baseR = cr, baseG = cg, baseB = cb,
+                        emissiveR = er, emissiveG = eg, emissiveB = eb
+                    )
+                )
             } else {
                 mrBmp?.recycle()
-                matSurfaces.add(Triple(0, 0, 0.5f to 0.45f))
+                matSurfaces.add(GlbSurfaceMaterial(0, 0, 0.5f, 0.45f))
             }
         }
 
@@ -199,7 +264,7 @@ class GlbWeaponModel {
         meshes: JSONArray,
         nodesArr: JSONArray?,
         skinsArr: JSONArray?,
-        matSurfaces: List<Triple<Int, Int, Pair<Float, Float>>>,
+        matSurfaces: List<GlbSurfaceMaterial>,
         readAccessorInfo: (Int) -> AccessorView,
         spec: GlbNormalizeSpec
     ) {
@@ -240,7 +305,7 @@ class GlbWeaponModel {
 
             val matIdx = prim.optInt("material", 0).coerceIn(0, max(0, matSurfaces.size - 1))
             val surface = matSurfaces[matIdx]
-            if (surface.first == 0) continue
+            if (surface.albedoTexId == 0) continue
 
             val vertCount = posView.count
             val vertGroup = Array(vertCount) { PartAttachGroup.BASE }
@@ -326,12 +391,19 @@ class GlbWeaponModel {
                 if (floats.isEmpty()) continue
                 batches.add(
                     GlbMaterialBatch(
+                        matIndex = matIdx,
                         group = group,
                         geometry = GeometryBuilders.uploadInterleaved(floats.toFloatArray()),
-                        albedoTexId = surface.first,
-                        pbrTexId = surface.second,
-                        avgMetalness = surface.third.first,
-                        avgRoughness = surface.third.second
+                        albedoTexId = surface.albedoTexId,
+                        pbrTexId = surface.pbrTexId,
+                        avgMetalness = surface.metalness,
+                        avgRoughness = surface.roughness,
+                        baseColorR = surface.baseR,
+                        baseColorG = surface.baseG,
+                        baseColorB = surface.baseB,
+                        emissiveR = surface.emissiveR,
+                        emissiveG = surface.emissiveG,
+                        emissiveB = surface.emissiveB
                     )
                 )
             }
@@ -356,7 +428,7 @@ class GlbWeaponModel {
         buf: ByteBuffer,
         meshes: JSONArray,
         nodesArr: JSONArray,
-        matSurfaces: List<Triple<Int, Int, Pair<Float, Float>>>,
+        matSurfaces: List<GlbSurfaceMaterial>,
         readAccessorInfo: (Int) -> AccessorView,
         spec: GlbNormalizeSpec
     ) {
@@ -453,7 +525,7 @@ class GlbWeaponModel {
                     val idxView = if (prim.has("indices")) readAccessorInfo(prim.getInt("indices")) else null
 
                     val matIdx = prim.optInt("material", 0).coerceIn(0, max(0, matSurfaces.size - 1))
-                    if (matSurfaces[matIdx].first == 0) continue
+                    if (matSurfaces[matIdx].albedoTexId == 0) continue
 
                     val dst = groupedFloats.getOrPut(matIdx to group) {
                         ArrayList((idxView?.count ?: posView.count) * 8)
@@ -539,12 +611,19 @@ class GlbWeaponModel {
             val surface = matSurfaces[key.first]
             batches.add(
                 GlbMaterialBatch(
+                    matIndex = key.first,
                     group = key.second,
                     geometry = GeometryBuilders.uploadInterleaved(floats.toFloatArray()),
-                    albedoTexId = surface.first,
-                    pbrTexId = surface.second,
-                    avgMetalness = surface.third.first,
-                    avgRoughness = surface.third.second
+                    albedoTexId = surface.albedoTexId,
+                    pbrTexId = surface.pbrTexId,
+                    avgMetalness = surface.metalness,
+                    avgRoughness = surface.roughness,
+                    baseColorR = surface.baseR,
+                    baseColorG = surface.baseG,
+                    baseColorB = surface.baseB,
+                    emissiveR = surface.emissiveR,
+                    emissiveG = surface.emissiveG,
+                    emissiveB = surface.emissiveB
                 )
             )
         }
@@ -757,6 +836,58 @@ class GlbWeaponModel {
             b.geometry.draw()
         }
 
+        if (!shadowPass) {
+            GLES30.glEnable(GLES30.GL_CULL_FACE)
+        }
+    }
+
+    fun drawProp(
+        rootMat: FloatArray,
+        pbr: PbrProgram,
+        dc: DrawContext,
+        tintR: Float = 1f,
+        tintG: Float = 1f,
+        tintB: Float = 1f,
+        primaryPaintOverride: Triple<Float, Float, Float>? = null,
+        shadowPass: Boolean = false,
+        shadowProg: ShadowProgram? = null
+    ) {
+        if (!isLoaded) return
+        if (!shadowPass) {
+            GLES30.glDisable(GLES30.GL_CULL_FACE)
+        }
+        Mat4.copy(dc.model, rootMat)
+        if (!shadowPass) {
+            Mat4.computeNormalMatrix3x3(dc.normalMat3, dc.model)
+        }
+        for (i in batches.indices) {
+            val b = batches[i]
+            if (shadowPass && shadowProg != null) {
+                shadowProg.setModel(dc.model)
+                b.geometry.draw()
+                continue
+            }
+            val useOverride = primaryPaintOverride != null && b.matIndex == 0
+            val tr = if (useOverride) primaryPaintOverride!!.first else b.baseColorR * tintR
+            val tg = if (useOverride) primaryPaintOverride!!.second else b.baseColorG * tintG
+            val tb = if (useOverride) primaryPaintOverride!!.third else b.baseColorB * tintB
+            pbr.setObject(
+                model = dc.model,
+                normalMat3 = dc.normalMat3,
+                albedoTexId = b.albedoTexId,
+                pbrTexId = b.pbrTexId,
+                tintR = tr,
+                tintG = tg,
+                tintB = tb,
+                emissiveR = b.emissiveR,
+                emissiveG = b.emissiveG,
+                emissiveB = b.emissiveB,
+                metalness = if (useOverride) 0.44f else b.avgMetalness,
+                roughness = if (useOverride) 0.26f else b.avgRoughness,
+                bumpScale = 0.28f
+            )
+            b.geometry.draw()
+        }
         if (!shadowPass) {
             GLES30.glEnable(GLES30.GL_CULL_FACE)
         }

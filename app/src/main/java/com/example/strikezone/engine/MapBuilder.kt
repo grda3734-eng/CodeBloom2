@@ -19,6 +19,7 @@ data class OpeningSpec(
 class MapStructureBuilder {
     val boxes = mutableListOf<MapBoxSpec>()
     val cylinders = mutableListOf<MapCylSpec>()
+    val props = mutableListOf<MapPropSpec>()
     val colliders = mutableListOf<ColliderBox>()
 
     fun addBox(
@@ -337,13 +338,20 @@ class MapStructureBuilder {
         addObbCollider(wx, wz, rotY, halfW, halfD, minY, maxY, blocksMovement, blocksBullets)
     }
 
-    fun addDetailedBarrel(bx: Float, by: Float, bz: Float, mat: MatTag, collide: Boolean = true) {
-        addCylinder(0.41f, 1.14f, bx, by + 0.57f, bz, mat)
-        addCylinder(0.435f, 0.055f, bx, by + 0.36f, bz, MatTag.STEEL)
-        addCylinder(0.435f, 0.055f, bx, by + 0.78f, bz, MatTag.STEEL)
-        addCylinder(0.43f, 0.045f, bx, by + 1.12f, bz, MatTag.STEEL)
-        addCylinder(0.06f, 0.04f, bx + 0.2f, by + 1.15f, bz + 0.14f, MatTag.CHROME)
-        if (collide) addCylinderCollider(bx, bz, 0.435f, by, by + 1.15f)
+    fun addDetailedBarrel(
+        bx: Float,
+        by: Float,
+        bz: Float,
+        mat: MatTag,
+        collide: Boolean = true,
+        woodBarrel: Boolean = false
+    ) {
+        val kind = if (woodBarrel) MapPropKind.WOOD_BARREL else MapPropKind.OIL_BARREL
+        props.add(MapPropSpec(kind = kind, x = bx, y = by, z = bz))
+        if (collide) {
+            val radius = if (woodBarrel) 0.445f else 0.41f
+            addCylinderCollider(bx, bz, radius, by, by + 1.15f)
+        }
     }
 
     fun addDetailedCrate(
@@ -356,34 +364,47 @@ class MapStructureBuilder {
         rotY: Float = 0f,
         collide: Boolean = true
     ) {
-        if (rotY == 0f) {
-            addBox(w, h, d, cx, cy, cz, MatTag.WOOD_CRATE, collide)
-            addBox(w + 0.04f, 0.09f, d + 0.04f, cx, cy + h - 0.09f, cz, MatTag.WOOD, false)
-            addBox(w + 0.04f, 0.09f, d + 0.04f, cx, cy, cz, MatTag.WOOD, false)
-        } else {
-            addRotatedBox(w, h, d, cx, cy + h * 0.5f, cz, MatTag.WOOD_CRATE, 0f, rotY, 0f)
-            addRotatedBox(w + 0.04f, 0.09f, d + 0.04f, cx, cy + h - 0.045f, cz, MatTag.WOOD, 0f, rotY, 0f)
-            addRotatedBox(w + 0.04f, 0.09f, d + 0.04f, cx, cy + 0.045f, cz, MatTag.WOOD, 0f, rotY, 0f)
-            if (collide) addObbCollider(cx, cz, rotY, w * 0.5f, d * 0.5f, cy, cy + h)
+        props.add(
+            MapPropSpec(
+                kind = MapPropKind.WOOD_CRATE,
+                x = cx,
+                y = cy,
+                z = cz,
+                rotY = rotY,
+                scaleX = w,
+                scaleY = h,
+                scaleZ = d
+            )
+        )
+        if (collide) {
+            if (rotY == 0f) {
+                colliders.add(ColliderBox(cx - w * 0.5f, cx + w * 0.5f, cy, cy + h, cz - d * 0.5f, cz + d * 0.5f))
+            } else {
+                addObbCollider(cx, cz, rotY, w * 0.5f, d * 0.5f, cy, cy + h)
+            }
         }
     }
 
     fun addJerseyBarrier(cx: Float, cy: Float, cz: Float, length: Float, axis: Char) {
-        val pi = PI.toFloat()
+        val rotY = if (axis == 'x') 0f else (PI / 2.0).toFloat()
+        val targetHeight = 1.12f
+        val targetDepth = 0.74f
+        props.add(
+            MapPropSpec(
+                kind = MapPropKind.CONCRETE_BARRIER,
+                x = cx,
+                y = cy,
+                z = cz,
+                rotY = rotY,
+                scaleX = length / 2.154f,
+                scaleY = targetHeight / 0.921f,
+                scaleZ = targetDepth / 0.609f
+            )
+        )
         if (axis == 'x') {
-            addBox(length, 0.42f, 0.78f, cx, cy, cz, MatTag.CONCRETE_WALL, false)
-            addBox(length, 0.72f, 0.34f, cx, cy + 0.42f, cz, MatTag.CONCRETE_WALL, false)
-            addRotatedBox(length, 0.48f, 0.22f, cx, cy + 0.62f, cz + 0.28f, MatTag.CONCRETE_WALL, 0f, 0f, 0f, MapShape.WEDGE)
-            addRotatedBox(length, 0.48f, 0.22f, cx, cy + 0.62f, cz - 0.28f, MatTag.CONCRETE_WALL, 0f, pi, 0f, MapShape.WEDGE)
-            addBox(length, 0.08f, 0.36f, cx, cy + 1.07f, cz, MatTag.STRIPE_GOLD, false)
-            colliders.add(ColliderBox(cx - length * 0.5f, cx + length * 0.5f, cy, cy + 1.15f, cz - 0.4f, cz + 0.4f))
+            colliders.add(ColliderBox(cx - length * 0.5f, cx + length * 0.5f, cy, cy + targetHeight, cz - targetDepth * 0.5f, cz + targetDepth * 0.5f))
         } else {
-            addBox(0.78f, 0.42f, length, cx, cy, cz, MatTag.CONCRETE_WALL, false)
-            addBox(0.34f, 0.72f, length, cx, cy + 0.42f, cz, MatTag.CONCRETE_WALL, false)
-            addRotatedBox(length, 0.48f, 0.22f, cx + 0.28f, cy + 0.62f, cz, MatTag.CONCRETE_WALL, 0f, pi * 0.5f, 0f, MapShape.WEDGE)
-            addRotatedBox(length, 0.48f, 0.22f, cx - 0.28f, cy + 0.62f, cz, MatTag.CONCRETE_WALL, 0f, -pi * 0.5f, 0f, MapShape.WEDGE)
-            addBox(0.36f, 0.08f, length, cx, cy + 1.07f, cz, MatTag.STRIPE_GOLD, false)
-            colliders.add(ColliderBox(cx - 0.4f, cx + 0.4f, cy, cy + 1.15f, cz - length * 0.5f, cz + length * 0.5f))
+            colliders.add(ColliderBox(cx - targetDepth * 0.5f, cx + targetDepth * 0.5f, cy, cy + targetHeight, cz - length * 0.5f, cz + length * 0.5f))
         }
     }
 
@@ -475,36 +496,66 @@ class MapStructureBuilder {
     }
 
     fun addSchoolBus(x: Float, z: Float, rotY: Float) {
-        emitVehicleBox(x, z, rotY, 0f, 0.46f, 0f, 2.52f, 0.34f, 10.35f, MatTag.STEEL)
-        emitVehicleBox(x, z, rotY, 0f, 0.5f, 5.45f, 2.58f, 0.3f, 0.28f, MatTag.CHROME)
-        emitVehicleBox(x, z, rotY, 0f, 0.5f, -4.42f, 2.58f, 0.3f, 0.28f, MatTag.CHROME)
-        emitVehicleBox(x, z, rotY, 0f, 1.02f, 0.05f, 2.55f, 0.92f, 8.65f, MatTag.BUS_YELLOW)
-        emitVehicleBox(x, z, rotY, 0f, 2.24f, 0.05f, 2.5f, 0.42f, 8.6f, MatTag.BUS_YELLOW)
-        emitVehicleBox(x, z, rotY, 0f, 1.78f, 0.05f, 2.4f, 0.66f, 8.35f, MatTag.GLASS_DARK)
-        for (pz in floatArrayOf(-3.6f, -2.4f, -1.2f, 0f, 1.2f, 2.4f, 3.6f)) {
-            emitVehicleBox(x, z, rotY, 0f, 1.78f, pz, 2.53f, 0.68f, 0.14f, MatTag.BUS_YELLOW)
-        }
-        emitVehicleBox(x, z, rotY, 0f, 1.84f, 4.18f, 2.42f, 0.66f, 0.42f, MatTag.GLASS_DARK, 0f, 0f, 0f, MapShape.WEDGE)
-        emitVehicleBox(x, z, rotY, 0f, 2.54f, 0.05f, 2.38f, 0.24f, 8.35f, MatTag.TRIM_WHITE)
-        emitVehicleBox(x, z, rotY, 0f, 2.7f, -1.6f, 0.88f, 0.1f, 0.88f, MatTag.TRIM_WHITE)
-        emitVehicleBox(x, z, rotY, 0f, 2.7f, 1.8f, 0.88f, 0.1f, 0.88f, MatTag.TRIM_WHITE)
-        emitVehicleBox(x, z, rotY, 0f, 1.02f, 4.82f, 2.22f, 0.78f, 1.55f, MatTag.BUS_YELLOW)
-        emitVehicleBox(x, z, rotY, 0f, 1.46f, 4.86f, 2.16f, 0.22f, 1.45f, MatTag.BUS_YELLOW, 0f, 0f, 0f, MapShape.WEDGE)
-        emitVehicleBox(x, z, rotY, 0f, 1.04f, 5.6f, 1.25f, 0.56f, 0.08f, MatTag.CAR_GRILLE)
-        emitVehicleBox(x, z, rotY, -0.85f, 0.98f, 5.6f, 0.28f, 0.22f, 0.08f, MatTag.HEADLIGHT)
-        emitVehicleBox(x, z, rotY, 0.85f, 0.98f, 5.6f, 0.28f, 0.22f, 0.08f, MatTag.HEADLIGHT)
-        emitVehicleBox(x, z, rotY, 0f, 1.46f, -4.3f, 0.96f, 1.55f, 0.08f, MatTag.STEEL)
-        emitVehicleBox(x, z, rotY, -0.98f, 1.04f, -4.3f, 0.3f, 0.2f, 0.08f, MatTag.TAILLIGHT)
-        emitVehicleBox(x, z, rotY, 0.98f, 1.04f, -4.3f, 0.3f, 0.2f, 0.08f, MatTag.TAILLIGHT)
-        emitVehicleBox(x, z, rotY, -1.38f, 1.72f, 4.15f, 0.14f, 0.34f, 0.18f, MatTag.CHROME)
-        emitVehicleBox(x, z, rotY, 1.38f, 1.72f, 4.15f, 0.14f, 0.34f, 0.18f, MatTag.CHROME)
-        for (wz in floatArrayOf(-3.1f, 3.3f)) {
-            for (wx in floatArrayOf(-1.18f, 1.18f)) {
-                emitVehicleWheel(x, z, rotY, wx, wz, 0.46f, 0.36f)
+        props.add(
+            MapPropSpec(
+                kind = MapPropKind.BUS,
+                x = x,
+                y = 0f,
+                z = z,
+                rotY = rotY,
+                scaleX = 0.96f,
+                scaleY = 0.90f,
+                scaleZ = 0.88f
+            )
+        )
+        addVehicleLocalCollider(x, z, rotY, 0f, 0f, 1.23f, 4.92f, 0f, 2.73f)
+    }
+
+    fun addSportCar(x: Float, z: Float, rotY: Float, blue: Boolean) {
+        props.add(
+            MapPropSpec(
+                kind = if (blue) MapPropKind.SPORT_CAR_BLUE else MapPropKind.SPORT_CAR_RED,
+                x = x,
+                y = 0f,
+                z = z,
+                rotY = rotY
+            )
+        )
+        addVehicleLocalCollider(x, z, rotY, 0f, 0f, 0.98f, 2.19f, 0f, 0.86f)
+        addVehicleLocalCollider(x, z, rotY, 0f, -0.14f, 0.84f, 1.08f, 0.86f, 1.38f)
+    }
+
+    fun addCargoContainer(
+        cx: Float,
+        cy: Float,
+        cz: Float,
+        axis: Char,
+        kind: MapPropKind,
+        collide: Boolean = true,
+        length: Float = 8.6f,
+        height: Float = 3.05f,
+        width: Float = 3.1f
+    ) {
+        val rotY = if (axis == 'z') (PI / 2.0).toFloat() else 0f
+        props.add(
+            MapPropSpec(
+                kind = kind,
+                x = cx,
+                y = cy,
+                z = cz,
+                rotY = rotY,
+                scaleX = length / 6.516f,
+                scaleY = height / 2.817f,
+                scaleZ = width / 2.787f
+            )
+        )
+        if (collide) {
+            if (axis == 'z') {
+                colliders.add(ColliderBox(cx - width * 0.5f, cx + width * 0.5f, cy, cy + height, cz - length * 0.5f, cz + length * 0.5f))
+            } else {
+                colliders.add(ColliderBox(cx - length * 0.5f, cx + length * 0.5f, cy, cy + height, cz - width * 0.5f, cz + width * 0.5f))
             }
         }
-        addVehicleLocalCollider(x, z, rotY, 0f, 0.05f, 1.28f, 4.35f, 0f, 2.66f)
-        addVehicleLocalCollider(x, z, rotY, 0f, 4.92f, 1.12f, 0.72f, 0f, 1.54f)
     }
 
     fun addMilitaryTruck(x: Float, z: Float, rotY: Float, colorMat: MatTag = MatTag.MILITARY_GREEN) {

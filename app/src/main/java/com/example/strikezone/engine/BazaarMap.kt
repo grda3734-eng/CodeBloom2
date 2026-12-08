@@ -92,10 +92,10 @@ internal fun buildBazaarMap(): MapBuildResult {
     b.addMilitaryTruck(14.5f, -5.2f, -2.5f, MatTag.SANDSTONE)
     b.addSandbagWall(-17.5f, 0f, -6.5f, 2.8f, 'z')
     b.addSandbagWall(17.5f, 0f, 6.5f, 2.8f, 'z')
-    b.addDetailedBarrel(-11.5f, 0f, -2.5f, MatTag.BARREL_HAZARD)
-    b.addDetailedBarrel(-12.2f, 0f, -1.6f, MatTag.BARREL_RED)
-    b.addDetailedBarrel(11.5f, 0f, 2.5f, MatTag.BARREL_HAZARD)
-    b.addDetailedBarrel(12.2f, 0f, 1.6f, MatTag.BARREL_RED)
+    b.addDetailedBarrel(-11.5f, 0f, -2.5f, MatTag.BARREL_HAZARD, woodBarrel = true)
+    b.addDetailedBarrel(-12.2f, 0f, -1.6f, MatTag.BARREL_RED, woodBarrel = true)
+    b.addDetailedBarrel(11.5f, 0f, 2.5f, MatTag.BARREL_HAZARD, woodBarrel = true)
+    b.addDetailedBarrel(12.2f, 0f, 1.6f, MatTag.BARREL_RED, woodBarrel = true)
     b.addDetailedCrate(-2.5f, 0f, -7.2f, 1.5f, 1.2f, 1.5f)
     b.addDetailedCrate(2.5f, 0f, 7.2f, 1.5f, 1.2f, 1.5f)
 
@@ -103,6 +103,7 @@ internal fun buildBazaarMap(): MapBuildResult {
         mapId = MapId.BAZAAR,
         boxes = b.boxes,
         cylinders = b.cylinders,
+        props = b.props,
         colliders = b.colliders,
         blueSpawns = listOf(Vec3(-34f, 0f, -8f), Vec3(-34f, 0f, 8f), Vec3(-32f, 0f, -18f), Vec3(-32f, 0f, 18f)),
         redSpawns = listOf(Vec3(34f, 0f, 8f), Vec3(34f, 0f, -8f), Vec3(32f, 0f, 18f), Vec3(32f, 0f, -18f)),

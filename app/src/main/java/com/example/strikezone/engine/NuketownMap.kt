@@ -26,8 +26,8 @@ internal fun buildNuketownMap(): MapBuildResult {
 
     b.addSchoolBus(-3.35f, -2.25f, 0.22f)
     b.addMilitaryTruck(4.45f, 3.35f, -0.28f)
-    b.addSedan(-9.5f, 12.5f, 0.42f, MatTag.CAR_TEAL)
-    b.addSedan(9.6f, -12.4f, -0.45f, MatTag.CAR_RED)
+    b.addSportCar(-9.5f, 12.5f, 0.42f, blue = true)
+    b.addSportCar(9.6f, -12.4f, -0.45f, blue = false)
 
     b.addBox(4.0f, 0.35f, 0.85f, 0f, 0f, -17.5f, MatTag.CURB)
     b.addBox(0.25f, 3.4f, 0.25f, -1.6f, 0f, -17.5f, MatTag.WOOD)
@@ -183,6 +183,7 @@ internal fun buildNuketownMap(): MapBuildResult {
         mapId = MapId.NUKETOWN,
         boxes = b.boxes,
         cylinders = b.cylinders,
+        props = b.props,
         colliders = b.colliders,
         blueSpawns = listOf(Vec3(-34f, 0f, -4f), Vec3(-34f, 0f, 4f), Vec3(-31f, 0f, -14f), Vec3(-31f, 0f, 14f)),
         redSpawns = listOf(Vec3(34f, 0f, 4f), Vec3(34f, 0f, -4f), Vec3(31f, 0f, 14f), Vec3(31f, 0f, -14f)),

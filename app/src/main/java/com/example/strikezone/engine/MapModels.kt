@@ -89,10 +89,38 @@ data class MapCylSpec(
     val rotZ: Float = 0f
 )
 
+enum class MapPropKind {
+    BUS,
+    SPORT_CAR_RED,
+    SPORT_CAR_BLUE,
+    CONTAINER_RED,
+    CONTAINER_BLUE,
+    CONTAINER_GREEN,
+    OIL_BARREL,
+    WOOD_BARREL,
+    WOOD_CRATE,
+    CONCRETE_BARRIER
+}
+
+data class MapPropSpec(
+    val kind: MapPropKind,
+    val x: Float,
+    val y: Float,
+    val z: Float,
+    val rotY: Float = 0f,
+    val scaleX: Float = 1f,
+    val scaleY: Float = 1f,
+    val scaleZ: Float = 1f,
+    val tintR: Float = 1f,
+    val tintG: Float = 1f,
+    val tintB: Float = 1f
+)
+
 data class MapBuildResult(
     val mapId: MapId,
     val boxes: List<MapBoxSpec>,
     val cylinders: List<MapCylSpec>,
+    val props: List<MapPropSpec> = emptyList(),
     val colliders: List<ColliderBox>,
     val blueSpawns: List<Vec3>,
     val redSpawns: List<Vec3>,
