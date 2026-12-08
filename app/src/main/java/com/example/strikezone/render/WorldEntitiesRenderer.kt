@@ -11,6 +11,7 @@ import com.example.strikezone.engine.TracerStyle
 import com.example.strikezone.engine.VFXManager
 import com.example.strikezone.model.GameMode
 import com.example.strikezone.model.LootKind
+import com.example.strikezone.model.MeleeId
 import com.example.strikezone.model.SkinId
 import com.example.strikezone.model.SupplyDropState
 import com.example.strikezone.model.Team
@@ -33,6 +34,7 @@ internal object WorldEntitiesRenderer {
         prims: PrimitiveLibrary,
         tex: TextureStore,
         glbWeapons: Map<WeaponId, GlbWeaponModel>,
+        glbMelees: Map<MeleeId, GlbWeaponModel>,
         pbr: PbrProgram,
         shadowProg: ShadowProgram?,
         dc: DrawContext,
@@ -40,7 +42,7 @@ internal object WorldEntitiesRenderer {
         timeSec: Float
     ) {
         for (i in botManager.bots.indices) {
-            drawSingleBot(botManager.bots[i], selectedSkin, prims, tex, glbWeapons, pbr, shadowProg, dc, shadowPass)
+            drawSingleBot(botManager.bots[i], selectedSkin, prims, tex, glbWeapons, glbMelees, pbr, shadowProg, dc, shadowPass)
         }
         drawSupplyCrates(supplyDrops, prims, tex, pbr, shadowProg, dc, shadowPass)
         if (!shadowPass) {
@@ -54,6 +56,7 @@ internal object WorldEntitiesRenderer {
         prims: PrimitiveLibrary,
         tex: TextureStore,
         glbWeapons: Map<WeaponId, GlbWeaponModel>,
+        glbMelees: Map<MeleeId, GlbWeaponModel>,
         pbr: PbrProgram,
         shadowProg: ShadowProgram?,
         dc: DrawContext,
@@ -202,11 +205,23 @@ internal object WorldEntitiesRenderer {
         if (bot.holdingMelee) {
             Mat4.translate(wepRoot, -0.18f, 0.3f, 0.32f)
             Mat4.applyEulerXYZ(wepRoot, 1.25f - swingAmt, 0.15f, -0.25f, dc.tmpMat, dc.scratch)
-            val mParts = WeaponBlueprintFactory.meleeParts[bot.meleeId].orEmpty()
-            RendererDrawHelpers.drawModelParts(
-                mParts, wepRoot, selectedSkin, prims, tex, pbr, dc,
-                crystalFreezeAmt = freezeAmt, shadowPass = shadowPass, shadowProg = shadowProg
-            )
+            Mat4.rotateY(wepRoot, PI.toFloat(), dc.tmpMat, dc.scratch)
+            val mGlb = glbMelees[bot.meleeId]?.takeIf { it.isLoaded }
+            if (mGlb != null) {
+                if (bot.meleeId == MeleeId.KATANA) {
+                    Mat4.scale(wepRoot, 0.85f, 0.85f, 0.85f)
+                }
+                mGlb.draw(
+                    wepRoot, selectedSkin, pbr, dc,
+                    crystalFreezeAmt = freezeAmt, shadowPass = shadowPass, shadowProg = shadowProg
+                )
+            } else {
+                val mParts = WeaponBlueprintFactory.meleeParts[bot.meleeId].orEmpty()
+                RendererDrawHelpers.drawModelParts(
+                    mParts, wepRoot, selectedSkin, prims, tex, pbr, dc,
+                    crystalFreezeAmt = freezeAmt, shadowPass = shadowPass, shadowProg = shadowProg
+                )
+            }
         } else {
             Mat4.translate(wepRoot, -0.06f, 0.34f, 0.38f)
             Mat4.rotateY(wepRoot, PI.toFloat(), dc.tmpMat, dc.scratch)

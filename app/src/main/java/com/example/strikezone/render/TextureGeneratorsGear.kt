@@ -123,12 +123,24 @@ internal object TextureGeneratorsGear {
 
     fun tacticalGlove(): Bitmap {
         val w = 256; val h = 256
-        val bmp = TextureNoise.tintPixelBuffer(w, h, 44, 48, 54, 16, 445)
+        val bmp = TextureNoise.tintPixelBuffer(w, h, 46, 50, 58, 12, 445)
         val c = Canvas(bmp)
-        val p = Paint()
-        p.color = TextureNoise.argb(28, 32, 36, 190)
-        for (y in 8 until h step 14) {
-            c.drawRect(0f, y.toFloat(), w.toFloat(), y + 2f, p)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        // Subtle ballistic nylon micro-mesh & stitched grip seams
+        p.color = TextureNoise.argb(30, 34, 40, 210)
+        for (y in 4 until h step 8) {
+            for (x in 4 until w step 8) {
+                c.drawCircle(x.toFloat(), y.toFloat(), 1.6f, p)
+            }
+        }
+        p.color = TextureNoise.argb(72, 78, 88, 175)
+        p.strokeWidth = 2.5f
+        for (y in 16 until h step 48) {
+            c.drawLine(0f, y.toFloat(), w.toFloat(), y.toFloat(), p)
+        }
+        p.color = TextureNoise.argb(20, 22, 26, 220)
+        for (y in 20 until h step 48) {
+            c.drawRect(0f, y.toFloat(), w.toFloat(), y + 5f, p)
         }
         return bmp
     }
@@ -310,7 +322,34 @@ internal object TextureGeneratorsGear {
         return bmp
     }
 
-    fun forearmSkin(): Bitmap = TextureNoise.tintPixelBuffer(128, 128, 198, 152, 120, 14, 717)
+    fun forearmSkin(): Bitmap {
+        val w = 256; val h = 256
+        val bmp = TextureNoise.tintPixelBuffer(w, h, 196, 148, 116, 9, 717)
+        val c = Canvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.shader = LinearGradient(
+            0f, 0f, w.toFloat(), 0f,
+            intArrayOf(
+                TextureNoise.argb(176, 128, 98, 90),
+                TextureNoise.argb(212, 164, 130, 70),
+                TextureNoise.argb(198, 150, 118, 60),
+                TextureNoise.argb(172, 125, 96, 90)
+            ),
+            null,
+            Shader.TileMode.CLAMP
+        )
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
+        p.shader = null
+        // Subtle forearm vein & tendon tone variation
+        p.color = TextureNoise.argb(132, 112, 108, 38)
+        p.strokeWidth = 3f
+        p.style = Paint.Style.STROKE
+        val vein = Path()
+        vein.moveTo(96f, 0f)
+        vein.cubicTo(118f, 80f, 88f, 170f, 112f, 256f)
+        c.drawPath(vein, p)
+        return bmp
+    }
 
     fun watchDial(): Bitmap {
         val w = 128; val h = 128

@@ -8,6 +8,7 @@ import com.example.strikezone.engine.GameEngine
 import com.example.strikezone.model.GameConstants
 import com.example.strikezone.model.GamePhase
 import com.example.strikezone.model.GraphicsQuality
+import com.example.strikezone.model.MeleeId
 import com.example.strikezone.model.WeaponId
 import java.nio.IntBuffer
 import javax.microedition.khronos.egl.EGLConfig
@@ -22,6 +23,11 @@ class GameGlRenderer(private val appContext: Context) : GLSurfaceView.Renderer {
     private val glbWeapons: Map<WeaponId, GlbWeaponModel> = mapOf(
         WeaponId.AK47 to GlbWeaponModel(),
         WeaponId.AKS_TACTICAL to GlbWeaponModel()
+    )
+    private val glbMelees: Map<MeleeId, GlbWeaponModel> = mapOf(
+        MeleeId.WRENCH to GlbWeaponModel(),
+        MeleeId.KATANA to GlbWeaponModel(),
+        MeleeId.KNIFE to GlbWeaponModel()
     )
 
     private lateinit var skyProg: SkyProgram
@@ -60,7 +66,45 @@ class GameGlRenderer(private val appContext: Context) : GLSurfaceView.Renderer {
                 pivotX = 0.0059f,
                 pivotY = 0.030f,
                 pivotZ = 0f,
-                rotateY180 = true,
+                preRotYDeg = 180f,
+                useNodeHierarchy = true
+            )
+        )
+        glbMelees[MeleeId.WRENCH]?.loadFromAssets(
+            appContext,
+            GlbNormalizeSpec(
+                assetName = "adjustable_wrench.glb",
+                scale = 0.00043f,
+                pivotX = 0f,
+                pivotY = 0f,
+                pivotZ = -210f,
+                preRotYDeg = 180f,
+                useNodeHierarchy = true
+            )
+        )
+        glbMelees[MeleeId.KATANA]?.loadFromAssets(
+            appContext,
+            GlbNormalizeSpec(
+                assetName = "katana.glb",
+                scale = 0.52f,
+                pivotX = 0f,
+                pivotY = -0.58f,
+                pivotZ = 0f,
+                preRotXDeg = -90f,
+                preRotYDeg = 0f,
+                preRotZDeg = 90f,
+                useNodeHierarchy = true
+            )
+        )
+        glbMelees[MeleeId.KNIFE]?.loadFromAssets(
+            appContext,
+            GlbNormalizeSpec(
+                assetName = "model_combat_knife.glb",
+                scale = 1.05f,
+                pivotX = 0.085f,
+                pivotY = -0.0585f,
+                pivotZ = 0f,
+                preRotYDeg = -90f,
                 useNodeHierarchy = true
             )
         )
@@ -189,7 +233,7 @@ class GameGlRenderer(private val appContext: Context) : GLSurfaceView.Renderer {
                 synchronized(GameEngine.simLock) {
                     WorldEntitiesRenderer.drawBotsAndCratesPbr(
                         GameEngine.botManager, GameEngine.supplyDrops, skin,
-                        prims, tex, glbWeapons, pbrProg, shadowProg, dc, shadowPass = true, timeSec = timeSec
+                        prims, tex, glbWeapons, glbMelees, pbrProg, shadowProg, dc, shadowPass = true, timeSec = timeSec
                     )
                 }
             }
@@ -268,7 +312,7 @@ class GameGlRenderer(private val appContext: Context) : GLSurfaceView.Renderer {
             synchronized(GameEngine.simLock) {
                 WorldEntitiesRenderer.drawBotsAndCratesPbr(
                     GameEngine.botManager, GameEngine.supplyDrops, skin,
-                    prims, tex, glbWeapons, pbrProg, null, dc, shadowPass = false, timeSec = timeSec
+                    prims, tex, glbWeapons, glbMelees, pbrProg, null, dc, shadowPass = false, timeSec = timeSec
                 )
             }
         }
@@ -307,11 +351,11 @@ class GameGlRenderer(private val appContext: Context) : GLSurfaceView.Renderer {
         GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT)
         if (phase == GamePhase.LOBBY) {
             synchronized(GameEngine.simLock) {
-                ShowcaseAndViewModelRenderer.renderLobbyShowcase(aspect, prims, tex, glbWeapons, pbrProg, dc, timeSec)
+                ShowcaseAndViewModelRenderer.renderLobbyShowcase(aspect, prims, tex, glbWeapons, glbMelees, pbrProg, dc, timeSec)
             }
         } else if (phase == GamePhase.PLAYING || phase == GamePhase.PAUSED) {
             val vm = synchronized(GameEngine.simLock) { GameEngine.viewModelState }
-            ShowcaseAndViewModelRenderer.renderFirstPersonViewModel(aspect, vm, prims, tex, glbWeapons, pbrProg, dc, timeSec)
+            ShowcaseAndViewModelRenderer.renderFirstPersonViewModel(aspect, vm, prims, tex, glbWeapons, glbMelees, pbrProg, dc, timeSec)
         }
     }
 
@@ -365,6 +409,7 @@ class GameGlRenderer(private val appContext: Context) : GLSurfaceView.Renderer {
         prims.dispose()
         tex.dispose()
         glbWeapons.values.forEach { it.dispose() }
+        glbMelees.values.forEach { it.dispose() }
         if (::skyProg.isInitialized) skyProg.dispose()
         if (::shadowProg.isInitialized) shadowProg.dispose()
         if (::pbrProg.isInitialized) pbrProg.dispose()

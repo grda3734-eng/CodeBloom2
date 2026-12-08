@@ -3,14 +3,13 @@ package com.example.strikezone.render
 import android.opengl.GLES30
 import android.opengl.Matrix
 import com.example.strikezone.engine.GameEngine
+import com.example.strikezone.engine.LeftHandGripPose
 import com.example.strikezone.engine.ViewModelAnimState
 import com.example.strikezone.engine.WeaponMounts
 import com.example.strikezone.model.MeleeId
 import com.example.strikezone.model.SkinId
 import com.example.strikezone.model.WeaponId
 import kotlin.math.PI
-import kotlin.math.atan2
-import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.sin
 
@@ -23,6 +22,7 @@ internal object ShowcaseAndViewModelRenderer {
         prims: PrimitiveLibrary,
         tex: TextureStore,
         glbWeapons: Map<WeaponId, GlbWeaponModel>,
+        glbMelees: Map<MeleeId, GlbWeaponModel>,
         pbr: PbrProgram,
         dc: DrawContext,
         timeSec: Float
@@ -62,10 +62,19 @@ internal object ShowcaseAndViewModelRenderer {
 
             if (showMelee) {
                 val mId = GameEngine.selectedMelee
-                val scale = if (mId == MeleeId.KATANA) 0.95f else 1.45f
+                val scale = when (mId) {
+                    MeleeId.KATANA -> 0.72f
+                    MeleeId.WRENCH -> 1.25f
+                    MeleeId.KNIFE -> 1.35f
+                }
                 Mat4.scale(root, scale, scale, scale)
-                val parts = WeaponBlueprintFactory.meleeParts[mId].orEmpty()
-                RendererDrawHelpers.drawModelParts(parts, root, skin, prims, tex, pbr, dc)
+                val glb = glbMelees[mId]?.takeIf { it.isLoaded }
+                if (glb != null) {
+                    glb.draw(root, skin, pbr, dc)
+                } else {
+                    val parts = WeaponBlueprintFactory.meleeParts[mId].orEmpty()
+                    RendererDrawHelpers.drawModelParts(parts, root, skin, prims, tex, pbr, dc)
+                }
             } else {
                 val wId = GameEngine.selectedWeapon
                 val scale = when (wId) {
@@ -155,8 +164,17 @@ internal object ShowcaseAndViewModelRenderer {
         if (showMelee) {
             Mat4.translate(wepRoot, -0.24f, 0.14f, 0.36f)
             Mat4.applyEulerXYZ(wepRoot, 1.15f, -0.2f, -0.35f, dc.tmpMat, dc.scratch)
-            val mParts = WeaponBlueprintFactory.meleeParts[GameEngine.selectedMelee].orEmpty()
-            RendererDrawHelpers.drawModelParts(mParts, wepRoot, skin, prims, tex, pbr, dc)
+            val mId = GameEngine.selectedMelee
+            val mGlb = glbMelees[mId]?.takeIf { it.isLoaded }
+            if (mGlb != null) {
+                if (mId == MeleeId.KATANA) {
+                    Mat4.scale(wepRoot, 0.85f, 0.85f, 0.85f)
+                }
+                mGlb.draw(wepRoot, skin, pbr, dc)
+            } else {
+                val mParts = WeaponBlueprintFactory.meleeParts[mId].orEmpty()
+                RendererDrawHelpers.drawModelParts(mParts, wepRoot, skin, prims, tex, pbr, dc)
+            }
         } else {
             Mat4.translate(wepRoot, -0.02f, 0.22f, 0.36f)
             Mat4.applyEulerXYZ(wepRoot, 0.22f, -1.18f, -0.12f, dc.tmpMat, dc.scratch)
@@ -201,6 +219,7 @@ internal object ShowcaseAndViewModelRenderer {
         prims: PrimitiveLibrary,
         tex: TextureStore,
         glbWeapons: Map<WeaponId, GlbWeaponModel>,
+        glbMelees: Map<MeleeId, GlbWeaponModel>,
         pbr: PbrProgram,
         dc: DrawContext,
         timeSec: Float
@@ -240,22 +259,54 @@ internal object ShowcaseAndViewModelRenderer {
         when (vm.slot) {
             3 -> {
                 RendererDrawHelpers.drawModelParts(WeaponBlueprintFactory.medkitParts, wepRoot, skin, prims, tex, pbr, dc)
-                drawFirstPersonArm(-0.14f, -0.14f, 0.24f, -0.045f, -0.02f, 0.03f, hasWatch = true, prims, tex, pbr, dc, wepRoot)
-                drawFirstPersonArm(0.14f, -0.14f, 0.24f, 0.045f, -0.02f, 0.03f, hasWatch = false, prims, tex, pbr, dc, wepRoot)
+                FirstPersonHandRenderer.drawArticulatedArm(
+                    shoulderX = -0.16f, shoulderY = -0.15f, shoulderZ = 0.25f,
+                    handX = -0.055f, handY = -0.015f, handZ = 0.025f,
+                    isLeft = true, hasWatch = true,
+                    gripStyle = HandGripStyle.MEDKIT_CRADLE,
+                    prims = prims, tex = tex, pbr = pbr, dc = dc, parent = wepRoot
+                )
+                FirstPersonHandRenderer.drawArticulatedArm(
+                    shoulderX = 0.16f, shoulderY = -0.15f, shoulderZ = 0.25f,
+                    handX = 0.055f, handY = -0.015f, handZ = 0.025f,
+                    isLeft = false, hasWatch = false,
+                    gripStyle = HandGripStyle.MEDKIT_CRADLE,
+                    prims = prims, tex = tex, pbr = pbr, dc = dc, parent = wepRoot
+                )
             }
             2 -> {
                 val mount = WeaponMounts.MELEE_MOUNTS.getValue(vm.meleeId)
-                val parts = WeaponBlueprintFactory.meleeParts[vm.meleeId].orEmpty()
-                RendererDrawHelpers.drawModelParts(parts, wepRoot, skin, prims, tex, pbr, dc)
-                drawFirstPersonArm(
-                    0.16f, -0.17f, 0.26f,
-                    mount.rightGripPos.x, mount.rightGripPos.y, mount.rightGripPos.z,
-                    hasWatch = false, prims, tex, pbr, dc, wepRoot
+                val glb = glbMelees[vm.meleeId]?.takeIf { it.isLoaded }
+                if (glb != null) {
+                    glb.draw(wepRoot, skin, pbr, dc)
+                } else {
+                    val parts = WeaponBlueprintFactory.meleeParts[vm.meleeId].orEmpty()
+                    RendererDrawHelpers.drawModelParts(parts, wepRoot, skin, prims, tex, pbr, dc)
+                }
+
+                val rightGripStyle = when (vm.meleeId) {
+                    MeleeId.KNIFE -> HandGripStyle.MELEE_KNIFE_RIGHT
+                    MeleeId.WRENCH -> HandGripStyle.MELEE_WRENCH_RIGHT
+                    MeleeId.KATANA -> HandGripStyle.MELEE_KATANA_RIGHT
+                }
+                FirstPersonHandRenderer.drawArticulatedArm(
+                    shoulderX = 0.16f, shoulderY = -0.17f, shoulderZ = 0.26f,
+                    handX = mount.rightGripPos.x, handY = mount.rightGripPos.y, handZ = mount.rightGripPos.z,
+                    isLeft = false, hasWatch = false,
+                    gripStyle = rightGripStyle,
+                    prims = prims, tex = tex, pbr = pbr, dc = dc, parent = wepRoot
                 )
-                drawFirstPersonArm(
-                    -0.28f, -0.2f, 0.18f,
-                    vm.leftHandX, vm.leftHandY, vm.leftHandZ,
-                    hasWatch = true, prims, tex, pbr, dc, wepRoot
+                val leftGripStyle = if (vm.meleeId == MeleeId.KATANA) {
+                    HandGripStyle.MELEE_KATANA_LEFT
+                } else {
+                    HandGripStyle.MELEE_GUARD_LEFT
+                }
+                FirstPersonHandRenderer.drawArticulatedArm(
+                    shoulderX = -0.28f, shoulderY = -0.20f, shoulderZ = 0.20f,
+                    handX = vm.leftHandX, handY = vm.leftHandY, handZ = vm.leftHandZ,
+                    isLeft = true, hasWatch = true,
+                    gripStyle = leftGripStyle,
+                    prims = prims, tex = tex, pbr = pbr, dc = dc, parent = wepRoot
                 )
             }
             else -> {
@@ -299,90 +350,32 @@ internal object ShowcaseAndViewModelRenderer {
                     RendererDrawHelpers.drawModelParts(WeaponBlueprintFactory.shotgunShellParts, shellRoot, skin, prims, tex, pbr, dc)
                 }
 
-                // Right grip hand
-                drawFirstPersonArm(
-                    0.16f, -0.18f, 0.26f,
-                    mount.rightGripPos.x, mount.rightGripPos.y, mount.rightGripPos.z,
-                    hasWatch = false, prims, tex, pbr, dc, wepRoot
+                // Right articulated trigger hand with animated index finger trigger pull
+                FirstPersonHandRenderer.drawArticulatedArm(
+                    shoulderX = 0.16f, shoulderY = -0.18f, shoulderZ = 0.26f,
+                    handX = mount.rightGripPos.x, handY = mount.rightGripPos.y, handZ = mount.rightGripPos.z,
+                    isLeft = false, hasWatch = false,
+                    gripStyle = HandGripStyle.FIREARM_TRIGGER,
+                    triggerPull = vm.triggerPull,
+                    prims = prims, tex = tex, pbr = pbr, dc = dc, parent = wepRoot
                 )
-                // Left dynamic support / reload / charging hand (with Ghost Tactical Watch)
-                drawFirstPersonArm(
-                    -0.21f, -0.18f, 0.16f,
-                    vm.leftHandX, vm.leftHandY, vm.leftHandZ,
-                    hasWatch = true, prims, tex, pbr, dc, wepRoot
+                // Left dynamic articulated hand (support / mag pinch / charging hook + tactical watch)
+                val leftGrip = when (vm.leftHandGrip) {
+                    LeftHandGripPose.MAG_PINCH -> HandGripStyle.MAG_PINCH
+                    LeftHandGripPose.CHARGING_HOOK -> HandGripStyle.CHARGING_HOOK
+                    LeftHandGripPose.KATANA_TWO_HAND -> HandGripStyle.MELEE_KATANA_LEFT
+                    LeftHandGripPose.MELEE_GUARD -> HandGripStyle.MELEE_GUARD_LEFT
+                    LeftHandGripPose.MEDKIT_CRADLE -> HandGripStyle.MEDKIT_CRADLE
+                    LeftHandGripPose.SUPPORT -> HandGripStyle.FIREARM_SUPPORT
+                }
+                FirstPersonHandRenderer.drawArticulatedArm(
+                    shoulderX = -0.22f, shoulderY = -0.18f, shoulderZ = 0.17f,
+                    handX = vm.leftHandX, handY = vm.leftHandY, handZ = vm.leftHandZ,
+                    isLeft = true, hasWatch = true,
+                    gripStyle = leftGrip,
+                    prims = prims, tex = tex, pbr = pbr, dc = dc, parent = wepRoot
                 )
             }
         }
-    }
-
-    private fun drawFirstPersonArm(
-        shoulderX: Float, shoulderY: Float, shoulderZ: Float,
-        handX: Float, handY: Float, handZ: Float,
-        hasWatch: Boolean,
-        prims: PrimitiveLibrary,
-        tex: TextureStore,
-        pbr: PbrProgram,
-        dc: DrawContext,
-        parent: FloatArray
-    ) {
-        val dx = handX - shoulderX
-        val dy = handY - shoulderY
-        val dz = handZ - shoulderZ
-        val dist = max(0.06f, hypot(dx.toDouble(), hypot(dy.toDouble(), dz.toDouble())).toFloat())
-        val mx = (shoulderX + handX) * 0.5f
-        val my = (shoulderY + handY) * 0.5f
-        val mz = (shoulderZ + handZ) * 0.5f
-
-        val yaw = atan2(dx, dz)
-        val horiz = hypot(dx, dz)
-        val pitch = -atan2(dy, max(1e-4f, horiz))
-
-        val armMat = FloatArray(16)
-        Mat4.copy(armMat, parent)
-        Mat4.translate(armMat, mx, my, mz)
-        Mat4.rotateY(armMat, yaw, dc.tmpMat, dc.scratch)
-        Mat4.rotateX(armMat, pitch, dc.tmpMat, dc.scratch)
-
-        // Rolled tactical sleeve forearm
-        Mat4.copy(dc.model, armMat)
-        Mat4.translate(dc.model, 0f, 0f, -dist * 0.08f)
-        Mat4.rotateX(dc.model, PI.toFloat() * 0.5f, dc.tmpMat, dc.scratch)
-        Mat4.scale(dc.model, 0.078f, dist * 0.65f, 0.078f)
-        Mat4.computeNormalMatrix3x3(dc.normalMat3, dc.model)
-        pbr.setObject(dc.model, dc.normalMat3, tex.urbanCamo.albedoTexId, tex.urbanCamo.pbrTexId, metalness = 0.05f, roughness = 0.88f)
-        prims.get(PrimitiveShape.TAPERED_LIMB).draw()
-
-        // Exposed wrist / forearm skin band
-        Mat4.copy(dc.model, armMat)
-        Mat4.translate(dc.model, 0f, 0f, dist * 0.26f)
-        Mat4.rotateX(dc.model, PI.toFloat() * 0.5f, dc.tmpMat, dc.scratch)
-        Mat4.scale(dc.model, 0.062f, dist * 0.25f, 0.062f)
-        Mat4.computeNormalMatrix3x3(dc.normalMat3, dc.model)
-        pbr.setObject(dc.model, dc.normalMat3, tex.forearmSkin.albedoTexId, tex.forearmSkin.pbrTexId, metalness = 0.02f, roughness = 0.82f)
-        prims.get(PrimitiveShape.CYLINDER).draw()
-
-        if (hasWatch) {
-            Mat4.copy(dc.model, armMat)
-            Mat4.translate(dc.model, 0f, 0f, dist * 0.24f)
-            Mat4.scale(dc.model, 0.068f, 0.068f, 0.022f)
-            Mat4.computeNormalMatrix3x3(dc.normalMat3, dc.model)
-            pbr.setObject(dc.model, dc.normalMat3, tex.darkSteel.albedoTexId, tex.darkSteel.pbrTexId, metalness = 0.75f, roughness = 0.35f)
-            prims.get(PrimitiveShape.CHAMFER_CUBE).draw()
-
-            Mat4.copy(dc.model, armMat)
-            Mat4.translate(dc.model, 0f, 0.036f, dist * 0.24f)
-            Mat4.scale(dc.model, 0.036f, 0.008f, 0.036f)
-            Mat4.computeNormalMatrix3x3(dc.normalMat3, dc.model)
-            pbr.setObject(dc.model, dc.normalMat3, tex.watchDial.albedoTexId, tex.watchDial.pbrTexId, emissiveR = 0.08f, emissiveG = 0.32f, emissiveB = 0.48f, metalness = 0.2f, roughness = 0.2f)
-            prims.get(PrimitiveShape.CYLINDER).draw()
-        }
-
-        // Gloved hand gripping point
-        Mat4.copy(dc.model, parent)
-        Mat4.translate(dc.model, handX, handY, handZ)
-        Mat4.scale(dc.model, 0.066f, 0.058f, 0.082f)
-        Mat4.computeNormalMatrix3x3(dc.normalMat3, dc.model)
-        pbr.setObject(dc.model, dc.normalMat3, tex.tacticalGlove.albedoTexId, tex.tacticalGlove.pbrTexId, metalness = 0.1f, roughness = 0.82f)
-        prims.get(PrimitiveShape.CHAMFER_CUBE).draw()
     }
 }

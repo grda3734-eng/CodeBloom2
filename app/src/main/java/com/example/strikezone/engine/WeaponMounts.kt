@@ -14,6 +14,15 @@ data class WeaponAmmoState(
     var reserve: Int
 )
 
+enum class LeftHandGripPose {
+    SUPPORT,
+    MAG_PINCH,
+    CHARGING_HOOK,
+    KATANA_TWO_HAND,
+    MELEE_GUARD,
+    MEDKIT_CRADLE
+}
+
 data class ViewModelAnimState(
     val visible: Boolean = false,
     val slot: Int = 0,
@@ -36,6 +45,8 @@ data class ViewModelAnimState(
     val leftHandX: Float = -0.022f,
     val leftHandY: Float = -0.036f,
     val leftHandZ: Float = -0.22f,
+    val leftHandGrip: LeftHandGripPose = LeftHandGripPose.SUPPORT,
+    val triggerPull: Float = 0f,
     val shellVisible: Boolean = false,
     val shellX: Float = 0f,
     val shellY: Float = 0f,
@@ -170,8 +181,8 @@ object WeaponMounts {
             magRestPos = Vec3(),
             chargingRestZ = 0f,
             chargingHandOffset = Vec3(),
-            leftHandRestPos = Vec3(-0.22f, -0.06f, -0.11f),
-            rightGripPos = Vec3(0.014f, -0.03f, 0.01f),
+            leftHandRestPos = Vec3(-0.24f, -0.075f, -0.10f),
+            rightGripPos = Vec3(0.012f, -0.018f, 0.008f),
             idleRot = Vec3(0.24f, 0.36f, 0.38f)
         ),
         MeleeId.WRENCH to WeaponMountSpec(
@@ -182,9 +193,9 @@ object WeaponMounts {
             magRestPos = Vec3(),
             chargingRestZ = 0f,
             chargingHandOffset = Vec3(),
-            leftHandRestPos = Vec3(-0.24f, -0.085f, -0.14f),
-            rightGripPos = Vec3(0.018f, -0.036f, 0.09f),
-            idleRot = Vec3(0.92f, -0.14f, 0.16f)
+            leftHandRestPos = Vec3(-0.25f, -0.09f, -0.12f),
+            rightGripPos = Vec3(0.012f, -0.014f, 0.006f),
+            idleRot = Vec3(0.88f, -0.14f, 0.16f)
         ),
         MeleeId.KATANA to WeaponMountSpec(
             hipOffset = Vec3(0.19f, -0.17f, -0.45f),
@@ -194,9 +205,9 @@ object WeaponMounts {
             magRestPos = Vec3(),
             chargingRestZ = 0f,
             chargingHandOffset = Vec3(),
-            leftHandRestPos = Vec3(-0.018f, -0.048f, 0.085f),
-            rightGripPos = Vec3(0.015f, -0.025f, 0f),
-            idleRot = Vec3(0.58f, 0.52f, -0.48f)
+            leftHandRestPos = Vec3(-0.014f, -0.022f, 0.108f),
+            rightGripPos = Vec3(0.014f, -0.016f, -0.005f),
+            idleRot = Vec3(0.56f, 0.48f, -0.44f)
         )
     )
 }

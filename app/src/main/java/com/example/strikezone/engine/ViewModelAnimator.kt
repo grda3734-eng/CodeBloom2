@@ -75,7 +75,9 @@ internal object ViewModelAnimator {
                 posZ = WeaponMounts.MEDKIT_HIP_OFFSET.z + (if (isHealing) 0.04f else 0f),
                 rotX = (if (isHealing) 0.14f else 0f) - lookSwayY * 0.7f,
                 rotY = (if (isHealing) sin(idleBreathTime * 6f) * 0.05f else 0f) + lookSwayX * 0.9f,
-                rotZ = sin(walkBobTime) * 0.03f * wAmp - lookSwayX * 0.6f
+                rotZ = sin(walkBobTime) * 0.03f * wAmp - lookSwayX * 0.6f,
+                leftHandGrip = LeftHandGripPose.MEDKIT_CRADLE,
+                triggerPull = 0f
             )
         }
 
@@ -194,7 +196,9 @@ internal object ViewModelAnimator {
                 rotZ = mount.idleRot.z + extraRotZ + slideCant + walkRoll - 0.16f * sprintBlend - lookSwayX * 0.75f,
                 leftHandX = mount.leftHandRestPos.x,
                 leftHandY = mount.leftHandRestPos.y,
-                leftHandZ = mount.leftHandRestPos.z
+                leftHandZ = mount.leftHandRestPos.z,
+                leftHandGrip = if (selectedMelee == MeleeId.KATANA) LeftHandGripPose.KATANA_TWO_HAND else LeftHandGripPose.MELEE_GUARD,
+                triggerPull = 0f
             )
         }
 
@@ -231,6 +235,7 @@ internal object ViewModelAnimator {
         var lhX = mount.leftHandRestPos.x
         var lhY = mount.leftHandRestPos.y
         var lhZ = mount.leftHandRestPos.z
+        var leftGrip = LeftHandGripPose.SUPPORT
         var shellVisible = false
         var shellX = 0f
         var shellY = 0f
@@ -257,6 +262,7 @@ internal object ViewModelAnimator {
 
                 if (up < 0.28f) {
                     val k = up / 0.28f
+                    if (k > 0.55f) leftGrip = LeftHandGripPose.CHARGING_HOOK
                     lhX = Math3D.lerp(mount.leftHandRestPos.x, mount.chargingHandOffset.x, k)
                     lhY = Math3D.lerp(mount.leftHandRestPos.y, mount.chargingHandOffset.y, k)
                     lhZ = Math3D.lerp(mount.leftHandRestPos.z, mount.chargingHandOffset.z, k)
@@ -264,6 +270,7 @@ internal object ViewModelAnimator {
                     val pull = (up - 0.28f) / 0.28f
                     val pullZ = pull * 0.056f
                     chZ = mount.chargingRestZ + pullZ
+                    leftGrip = LeftHandGripPose.CHARGING_HOOK
                     lhX = mount.chargingHandOffset.x
                     lhY = mount.chargingHandOffset.y
                     lhZ = mount.chargingHandOffset.z + pullZ
@@ -271,11 +278,13 @@ internal object ViewModelAnimator {
                     val snap = 1f - (up - 0.56f) / 0.16f
                     val pullZ = snap * 0.056f
                     chZ = mount.chargingRestZ + pullZ
+                    leftGrip = LeftHandGripPose.CHARGING_HOOK
                     lhX = mount.chargingHandOffset.x
                     lhY = mount.chargingHandOffset.y
                     lhZ = mount.chargingHandOffset.z + pullZ * 0.6f
                 } else {
                     val ret = (up - 0.72f) / 0.28f
+                    if (ret < 0.35f) leftGrip = LeftHandGripPose.CHARGING_HOOK
                     lhX = Math3D.lerp(mount.chargingHandOffset.x, mount.leftHandRestPos.x, ret)
                     lhY = Math3D.lerp(mount.chargingHandOffset.y, mount.leftHandRestPos.y, ret)
                     lhZ = Math3D.lerp(mount.chargingHandOffset.z, mount.leftHandRestPos.z, ret)
@@ -286,6 +295,7 @@ internal object ViewModelAnimator {
                 val sp = Math3D.clamp(1f - shotgunStageTimer / max(0.01f, shotgunStageDuration), 0f, 1f)
                 if (shotgunReloadStage == 1) {
                     val e = sp * sp * (3f - 2f * sp)
+                    if (e > 0.4f) leftGrip = LeftHandGripPose.MAG_PINCH
                     px -= 0.045f * e
                     py += 0.025f * e
                     extraRotX = 0.24f * e
@@ -295,6 +305,7 @@ internal object ViewModelAnimator {
                     lhY = Math3D.lerp(mount.leftHandRestPos.y, -0.22f, e)
                     lhZ = Math3D.lerp(mount.leftHandRestPos.z, -0.02f, e)
                 } else if (shotgunReloadStage == 2) {
+                    leftGrip = LeftHandGripPose.MAG_PINCH
                     val feedKick = if (sp > 0.55f) sin(((sp - 0.55f) / 0.45f) * piF) * 0.014f else 0f
                     px -= 0.045f
                     py += 0.025f + feedKick
@@ -344,6 +355,12 @@ internal object ViewModelAnimator {
             } else {
                 val p = Math3D.clamp(1f - reloadTimer / cfg.reloadTime, 0f, 1f)
                 val cant = sin(p * piF)
+                leftGrip = when {
+                    p < 0.10f -> LeftHandGripPose.SUPPORT
+                    p < 0.68f -> LeftHandGripPose.MAG_PINCH
+                    p < 0.88f -> LeftHandGripPose.CHARGING_HOOK
+                    else -> LeftHandGripPose.SUPPORT
+                }
                 when (activeWeapon) {
                     WeaponId.P90 -> {
                         px -= 0.025f * cant
@@ -696,6 +713,8 @@ internal object ViewModelAnimator {
             }
         }
 
+        val trigPull = Math3D.clamp(max(abs(weaponKickZ) * 26f, weaponKickRotX * 14f), 0f, 1f)
+
         return ViewModelAnimState(
             visible = !hideForScope,
             slot = activeSlot,
@@ -718,6 +737,8 @@ internal object ViewModelAnimator {
             leftHandX = lhX,
             leftHandY = lhY,
             leftHandZ = lhZ,
+            leftHandGrip = leftGrip,
+            triggerPull = trigPull,
             shellVisible = shellVisible,
             shellX = shellX,
             shellY = shellY,

@@ -24,7 +24,9 @@ data class GlbNormalizeSpec(
     val pivotX: Float = 0f,
     val pivotY: Float = 0f,
     val pivotZ: Float = 0f,
-    val rotateY180: Boolean = true,
+    val preRotXDeg: Float = 0f,
+    val preRotYDeg: Float = 180f,
+    val preRotZDeg: Float = 0f,
     val useNodeHierarchy: Boolean = false
 )
 
@@ -69,7 +71,7 @@ class GlbWeaponModel {
                 pivotX = 0f,
                 pivotY = 10.0f,
                 pivotZ = 6.0f,
-                rotateY180 = true,
+                preRotYDeg = 180f,
                 useNodeHierarchy = false
             )
         )
@@ -112,6 +114,9 @@ class GlbWeaponModel {
         val nodesArr = root.optJSONArray("nodes")
         val skinsArr = root.optJSONArray("skins")
 
+        val matCount = materialsArr?.length() ?: 1
+        val texDimCap = if (matCount > 3) 512 else 1024
+
         fun decodeImageFromView(imageIdx: Int): Bitmap? {
             if (imagesArr == null || imageIdx < 0 || imageIdx >= imagesArr.length()) return null
             val imgObj = imagesArr.getJSONObject(imageIdx)
@@ -125,7 +130,7 @@ class GlbWeaponModel {
             BitmapFactory.decodeByteArray(glb, off, len, boundsOpts)
             var sample = 1
             val maxDim = max(boundsOpts.outWidth, boundsOpts.outHeight)
-            while (maxDim / sample > 1024) {
+            while (maxDim / sample > texDimCap) {
                 sample *= 2
             }
             val decodeOpts = BitmapFactory.Options().apply {
@@ -140,7 +145,6 @@ class GlbWeaponModel {
             return texturesArr.getJSONObject(texIdx).optInt("source", -1)
         }
 
-        val matCount = materialsArr?.length() ?: 1
         val matSurfaces = ArrayList<Triple<Int, Int, Pair<Float, Float>>>(matCount)
         for (mIdx in 0 until matCount) {
             val matObj = materialsArr?.optJSONObject(mIdx)
@@ -218,7 +222,9 @@ class GlbWeaponModel {
 
         val mesh0 = meshes.getJSONObject(0)
         val primitives = mesh0.getJSONArray("primitives")
-        val flipSign = if (spec.rotateY180) -1f else 1f
+        val normMat = buildNormalizationMatrix(spec)
+        val normNMat = FloatArray(9)
+        Mat4.computeNormalMatrix3x3(normNMat, normMat)
 
         for (pIdx in 0 until primitives.length()) {
             val prim = primitives.getJSONObject(pIdx)
@@ -284,20 +290,25 @@ class GlbWeaponModel {
                 val dst = groupBuffers.getValue(targetGroup)
 
                 for (vi in intArrayOf(i0, i1, i2)) {
-                    val gx = posView.getFloat(buf, vi, 0) - spec.pivotX
-                    val gy = posView.getFloat(buf, vi, 1) - spec.pivotY
-                    val gz = posView.getFloat(buf, vi, 2) - spec.pivotZ
-                    dst.add(flipSign * gx * spec.scale)
-                    dst.add(gy * spec.scale)
-                    dst.add(flipSign * gz * spec.scale)
+                    val gx = posView.getFloat(buf, vi, 0)
+                    val gy = posView.getFloat(buf, vi, 1)
+                    val gz = posView.getFloat(buf, vi, 2)
+                    dst.add(normMat[0] * gx + normMat[4] * gy + normMat[8] * gz + normMat[12])
+                    dst.add(normMat[1] * gx + normMat[5] * gy + normMat[9] * gz + normMat[13])
+                    dst.add(normMat[2] * gx + normMat[6] * gy + normMat[10] * gz + normMat[14])
 
                     if (normView != null) {
                         val gnx = normView.getFloat(buf, vi, 0)
                         val gny = normView.getFloat(buf, vi, 1)
                         val gnz = normView.getFloat(buf, vi, 2)
-                        dst.add(flipSign * gnx)
-                        dst.add(gny)
-                        dst.add(flipSign * gnz)
+                        var nx = normNMat[0] * gnx + normNMat[3] * gny + normNMat[6] * gnz
+                        var ny = normNMat[1] * gnx + normNMat[4] * gny + normNMat[7] * gnz
+                        var nz = normNMat[2] * gnx + normNMat[5] * gny + normNMat[8] * gnz
+                        val nLen = sqrt(nx * nx + ny * ny + nz * nz)
+                        if (nLen > 1e-6f) {
+                            nx /= nLen; ny /= nLen; nz /= nLen
+                        }
+                        dst.add(nx); dst.add(ny); dst.add(nz)
                     } else {
                         dst.add(0f); dst.add(1f); dst.add(0f)
                     }
@@ -327,6 +338,19 @@ class GlbWeaponModel {
         }
     }
 
+    private fun buildNormalizationMatrix(spec: GlbNormalizeSpec): FloatArray {
+        val m = FloatArray(16)
+        Matrix.setIdentityM(m, 0)
+        Matrix.scaleM(m, 0, spec.scale, spec.scale, spec.scale)
+        if (spec.preRotZDeg != 0f) Matrix.rotateM(m, 0, spec.preRotZDeg, 0f, 0f, 1f)
+        if (spec.preRotXDeg != 0f) Matrix.rotateM(m, 0, spec.preRotXDeg, 1f, 0f, 0f)
+        if (spec.preRotYDeg != 0f) Matrix.rotateM(m, 0, spec.preRotYDeg, 0f, 1f, 0f)
+        if (spec.pivotX != 0f || spec.pivotY != 0f || spec.pivotZ != 0f) {
+            Matrix.translateM(m, 0, -spec.pivotX, -spec.pivotY, -spec.pivotZ)
+        }
+        return m
+    }
+
     private fun parseHierarchyMeshes(
         root: JSONObject,
         buf: ByteBuffer,
@@ -337,7 +361,7 @@ class GlbWeaponModel {
         spec: GlbNormalizeSpec
     ) {
         val groupedFloats = HashMap<Pair<Int, PartAttachGroup>, ArrayList<Float>>()
-        val flipSign = if (spec.rotateY180) -1f else 1f
+        val normMat = buildNormalizationMatrix(spec)
 
         fun classifyNodeGroup(name: String, inherited: PartAttachGroup): PartAttachGroup {
             if (inherited != PartAttachGroup.BASE) return inherited
@@ -447,13 +471,9 @@ class GlbWeaponModel {
                             val lx = posView.getFloat(buf, vi, 0)
                             val ly = posView.getFloat(buf, vi, 1)
                             val lz = posView.getFloat(buf, vi, 2)
-                            val wx = worldMat[0] * lx + worldMat[4] * ly + worldMat[8] * lz + worldMat[12]
-                            val wy = worldMat[1] * lx + worldMat[5] * ly + worldMat[9] * lz + worldMat[13]
-                            val wz = worldMat[2] * lx + worldMat[6] * ly + worldMat[10] * lz + worldMat[14]
-
-                            dst.add(flipSign * (wx - spec.pivotX) * spec.scale)
-                            dst.add((wy - spec.pivotY) * spec.scale)
-                            dst.add(flipSign * (wz - spec.pivotZ) * spec.scale)
+                            dst.add(worldMat[0] * lx + worldMat[4] * ly + worldMat[8] * lz + worldMat[12])
+                            dst.add(worldMat[1] * lx + worldMat[5] * ly + worldMat[9] * lz + worldMat[13])
+                            dst.add(worldMat[2] * lx + worldMat[6] * ly + worldMat[10] * lz + worldMat[14])
 
                             if (normView != null) {
                                 val lnx = normView.getFloat(buf, vi, 0)
@@ -466,9 +486,9 @@ class GlbWeaponModel {
                                 if (nLen > 1e-6f) {
                                     wnx /= nLen; wny /= nLen; wnz /= nLen
                                 }
-                                dst.add(flipSign * wnx)
+                                dst.add(wnx)
                                 dst.add(wny)
-                                dst.add(flipSign * wnz)
+                                dst.add(wnz)
                             } else {
                                 dst.add(0f); dst.add(1f); dst.add(0f)
                             }
@@ -492,7 +512,7 @@ class GlbWeaponModel {
             }
         }
 
-        val identity = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
+        val identity = normMat
         val scenes = root.optJSONArray("scenes")
         val sceneIdx = root.optInt("scene", 0)
         val sceneNodes = scenes?.optJSONObject(sceneIdx)?.optJSONArray("nodes")
